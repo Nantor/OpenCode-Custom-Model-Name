@@ -117,8 +117,30 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
     cwd: fixture, env, timeout: 60_000, maxBuffer: 10 * 1024 * 1024,
   })
   assert.ok(requests.length > 0, `OpenCode must send a request to the mock provider\n${logs}`)
+  // The system prompt embeds project instructions (AGENTS.md), which may
+  // legitimately mention the setting name, so check structurally instead of
+  // against raw text: no customModelName key at any depth, and the template's
+  // raw "SHOULD NOT APPEAR" marker must never appear.
+  const findLeaks = (value) => {
+    const leaks = []
+    const visit = (node, at) => {
+      if (Array.isArray(node)) {
+        node.forEach((entry, index) => visit(entry, `${at}[${index}]`))
+      } else if (node && typeof node === "object") {
+        for (const [key, entry] of Object.entries(node)) {
+          if (key === "customModelName") leaks.push(`${at}.${key}`)
+          visit(entry, `${at}.${key}`)
+        }
+      } else if (typeof node === "string" && node.includes("SHOULD NOT APPEAR")) {
+        leaks.push(`${at} (template text)`)
+      }
+    }
+    visit(value, "$")
+    return leaks
+  }
   for (const body of requests) {
-    assert.equal(JSON.parse(body).model, "predefined-model")
-    assert.doesNotMatch(body, /customModelName|SHOULD NOT APPEAR/, "The template must not be sent to the provider")
+    const payload = JSON.parse(body)
+    assert.equal(payload.model, "predefined-model")
+    assert.deepEqual(findLeaks(payload), [], "The template must not be sent to the provider")
   }
 })
