@@ -20,19 +20,26 @@ export default define({
       }
     }
     const transform: Parameters<typeof ctx.model.transform>[0] = (editor) => {
+      // Providers usually share the default template; parse each distinct template once per replay.
+      const compiled = new Map<string, ReturnType<typeof compileTemplate> | undefined>()
       // Read current provider inputs on each replay, rather than caching startup state.
       for (const { provider } of editor.provider.list()) {
         // The setting is still present while the capture transform runs ahead of configuration.
-        const providerTemplate: unknown = provider.settings?.customModelName ?? captured.get(provider.id)
+        const own: unknown = provider.settings?.customModelName
+        const providerTemplate = own !== undefined ? own : captured.get(provider.id)
+        if (providerTemplate === false || providerTemplate === null) continue
         const template = typeof providerTemplate === "string" ? providerTemplate : defaultTemplate
         if (typeof template !== "string") continue
-        let render: ReturnType<typeof compileTemplate>
-        try {
-          render = compileTemplate(template)
-        } catch (error: unknown) {
-          console.warn(`opencode-custom-model-name: invalid template for provider ${provider.id}:`, error)
-          continue
+        if (!compiled.has(template)) {
+          try {
+            compiled.set(template, compileTemplate(template))
+          } catch (error: unknown) {
+            console.warn(`opencode-custom-model-name: invalid template for provider ${provider.id}:`, error)
+            compiled.set(template, undefined)
+          }
         }
+        const render = compiled.get(template)
+        if (!render) continue
         let warned = false
         for (const model of editor.list(provider.id)) {
           let name: string

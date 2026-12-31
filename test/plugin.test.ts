@@ -13,19 +13,21 @@ function harness(settings: unknown, options?: Record<string, unknown>) {
     { providerID: "litellm", id: "effective-id", name: "Original", limit: { context: 128_000 } },
     { providerID: "other", id: "other-id", name: "Untouched" },
   ]
+  const others: Provider[] = []
   let models = structuredClone(source)
-  let effective = structuredClone(provider)
+  let effective = [structuredClone(provider)]
   let capture: ((editor: ProviderEditor) => void) | undefined
   let transform: ((editor: Editor) => void) | undefined
   const providerEditor = {
-    list: () => [{ provider: effective }],
+    list: () => effective.map((provider) => ({ provider })),
     update: (id: string, update: (provider: Provider) => void) => {
-      assert.equal(id, effective.id)
-      update(effective)
+      const provider = effective.find((provider) => provider.id === id)
+      assert.ok(provider)
+      update(provider)
     },
   } as unknown as ProviderEditor
   const editor = {
-    provider: { list: () => [{ provider: effective }] },
+    provider: { list: () => effective.map((provider) => ({ provider })) },
     list: (id: string) => models.filter((model) => model.providerID === id),
     update: (providerID: string, modelID: string, update: (model: typeof models[number]) => void) => {
       const model = models.find((model) => model.providerID === providerID && model.id === modelID)
@@ -52,15 +54,16 @@ function harness(settings: unknown, options?: Record<string, unknown>) {
   return {
     ctx,
     provider,
+    others,
     source,
     /** Provider settings as OpenCode would use them for requests after the last replay. */
-    effective: () => effective,
+    effective: () => effective[0]!,
     /** Rebuild from source; `configured: false` models the startup replay that precedes configuration. */
     replay({ configured = true } = {}) {
       assert.ok(capture)
       assert.ok(transform)
       models = structuredClone(source)
-      effective = structuredClone(provider)
+      effective = structuredClone([provider, ...others])
       if (configured) capture(providerEditor)
       else capture({ ...providerEditor, list: () => [] } as unknown as ProviderEditor)
       transform(editor)
@@ -146,6 +149,32 @@ test("the plugin option is the default and provider settings override it", async
   const overridden = harness({ customModelName: "{{ id }}" }, { customModelName: "{{ name }}#" })
   await plugin.setup(overridden.ctx)
   assert.equal(overridden.replay()[0]!.name, "effective-id")
+})
+
+test("false or null opts a provider out of the default template", async () => {
+  for (const customModelName of [false, null]) {
+    const h = harness({ baseURL: "http://localhost:4000/v1", customModelName }, { customModelName: "{{ name }}#" })
+    h.others.push({ id: "other", settings: {} })
+    await plugin.setup(h.ctx)
+    for (const configured of [true, false]) {
+      const models = h.replay({ configured })
+      assert.equal(models[0]!.name, "Original")
+      assert.equal(models[1]!.name, "Untouched#")
+    }
+    h.replay()
+    assert.deepEqual(h.effective().settings, { baseURL: "http://localhost:4000/v1" })
+  }
+})
+
+test("a template shared by several providers is compiled once per rebuild", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {})
+  const h = harness({}, { customModelName: "{{ name | unknown }}" })
+  h.others.push({ id: "other", settings: {} })
+  await plugin.setup(h.ctx)
+  assert.deepEqual(h.replay(), h.source)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.deepEqual(h.replay(), h.source)
+  assert.equal(warn.mock.callCount(), 2)
 })
 
 test("rebuilds are repeatable and observe refreshed models and settings", async () => {

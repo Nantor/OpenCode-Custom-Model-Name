@@ -65,7 +65,7 @@ Set `customModelName` on a provider's `settings` to customize that provider's di
 
 OpenCode forwards unknown provider settings to the provider API. The plugin therefore removes `customModelName` from the provider's settings after reading it, so the template is not sent with requests.
 
-To apply a default to every provider, set `customModelName` in the plugin options. The name template is resolved in this order: the provider's own `customModelName`, then the plugin option, then the model's original name (no change).
+To apply a default to every provider, set `customModelName` in the plugin options. The name template is resolved in this order: the provider's own `customModelName`, then the plugin option, then the model's original name (no change). To keep one provider's original names despite a plugin default, set its `customModelName` to `false`.
 
 ```json
 {
@@ -120,7 +120,7 @@ Use `and`, `or`, comparisons, nested conditions, and `elsif`/`else` as needed:
 
 Liquid evaluates mixed `and`/`or` expressions from right to left; use nested conditions for unambiguous grouping. Whitespace is preserved unless you use Liquid's whitespace-control delimiters (`{{-`, `-}}`, `{%-`, `-%}`).
 
-Templates are parsed once per provider per registry rebuild, then rendered synchronously against current model metadata. Provider refreshes automatically reapply the transform; no polling, file editing, or cached model names are needed. The plugin re-registers its transforms once after the first model update to run after OpenCode's late-registered configuration transforms (still the case in 2.7.0).
+Each distinct template is parsed once per registry rebuild, then rendered synchronously against current model metadata. Provider refreshes automatically reapply the transform; no polling, file editing, or cached model names are needed. The plugin re-registers its transforms once after the first model update to run after OpenCode's late-registered configuration transforms (still the case in 2.7.0).
 
 #### Errors and limits
 
