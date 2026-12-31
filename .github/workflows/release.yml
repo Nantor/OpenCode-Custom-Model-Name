@@ -55,6 +55,17 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: npm run check
 
+      # The OpenCode release matching the pinned plugin API; the installer adds it to PATH.
+      - name: Install OpenCode
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          version=$(node -p "require('./package.json').devDependencies['@opencode/plugin']")
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "$version" --no-modify-path
+
+      - name: Test against OpenCode
+        if: steps.version.outputs.publish == 'true'
+        run: npm run test:integration
+
       - name: Create tag and GitHub release
         if: steps.version.outputs.publish == 'true'
         env:

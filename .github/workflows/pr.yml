@@ -29,3 +29,12 @@ jobs:
 
       - name: Check and build
         run: npm run check
+
+      # The OpenCode release matching the pinned plugin API; the installer adds it to PATH.
+      - name: Install OpenCode
+        run: |
+          version=$(node -p "require('./package.json').devDependencies['@opencode/plugin']")
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "$version" --no-modify-path
+
+      - name: Test against OpenCode
+        run: npm run test:integration

@@ -42,7 +42,7 @@ This builds the plugin, starts a private `opencode serve` process on a random lo
 Predefined Model (name-test/predefined-model) [test-family] 128K context / 1.05M output 2.46 input [tools]
 ```
 
-The test uses a dummy credential and makes no generation request. It isolates OpenCode's configuration, database, and state under a throwaway directory in the system temp folder and cleans up its temporary run directory afterward. It does not use or restart your shared service. Integration tests run separately from `npm run check`, so normal checks do not require OpenCode to be installed.
+It then sends one generation request to a local mock provider and asserts that the template is not part of the request body. The test uses a dummy credential and contacts no real provider. It isolates OpenCode's configuration, database, and state under a throwaway directory in the system temp folder and cleans up its temporary run directory afterward. It does not use or restart your shared service. Integration tests run separately from `npm run check`, so normal checks do not require OpenCode to be installed.
 
 ## Model names
 

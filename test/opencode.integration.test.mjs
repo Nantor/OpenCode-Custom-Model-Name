@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
+import { createServer } from "node:http"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,6 +16,24 @@ const fixture = fileURLToPath(new URL("./fixtures/opencode/", import.meta.url))
 test("real OpenCode formats the predefined model to the predicted name", { timeout: 120_000 }, async (t) => {
   const state = await mkdtemp(join(tmpdir(), 'opencode-custom-model-name-'))
 
+  // A local stand-in for the provider API that records what OpenCode sends.
+  const requests = []
+  const chunk = (delta, finish_reason) => `data: ${JSON.stringify({
+    id: "mock", object: "chat.completion.chunk", created: 0, model: "predefined-model",
+    choices: [{ index: 0, delta, finish_reason }],
+  })}\n\n`
+  const provider = createServer((request, response) => {
+    let body = ""
+    request.on("data", (data) => { body += data })
+    request.on("end", () => {
+      requests.push(body)
+      response.writeHead(200, { "content-type": "text/event-stream" })
+      response.end(`${chunk({ role: "assistant", content: "ok" }, null)}${chunk({}, "stop")}data: [DONE]\n\n`)
+    })
+  })
+  await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve))
+  const baseURL = `http://127.0.0.1:${provider.address().port}/v1`
+
   // Do not inherit OpenCode config injection, server URLs, credentials, or XDG paths.
   const env = {
     PATH: process.env.PATH,
@@ -27,6 +46,7 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
     OPENCODE_DB: ":memory:",
     OPENCODE_PASSWORD: randomBytes(24).toString("hex"),
     OPENCODE_NAME_TEST_API_KEY: "dummy-test-key-not-a-real-credential",
+    OPENCODE_NAME_TEST_BASE_URL: baseURL,
     NO_COLOR: "1",
   }
 
@@ -47,6 +67,8 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
       const timer = setTimeout(() => server.kill("SIGKILL"), 5000)
       try { await stopped } finally { clearTimeout(timer) }
     } finally {
+      provider.closeAllConnections()
+      provider.close()
       await rm(state, { recursive: true, force: true })
     }
   })
@@ -85,8 +107,18 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
   assert.equal(custom?.state?.status, "active", "The real OpenCode plugin must be active")
   assert.equal(model.name, expected, `Plugin: ${JSON.stringify(custom)}\nServer: ${logs}`)
   assert.equal(model.settings.customModelName, undefined, "The template must not stay in settings sent to the provider")
-  assert.equal(model.settings.baseURL, "http://127.0.0.1:1/v1")
+  assert.equal(model.settings.baseURL, baseURL)
   assert.equal(model.limit.context, 128_000)
   assert.equal(model.cost[0].input, 2.456, "Formatting must not change pricing metadata")
   t.diagnostic(`OpenCode returned: ${model.name}`)
+
+  // The template must not reach the provider with a generation request.
+  await exec("opencode", ["run", "--server", url, "--archived", "--model", "name-test/predefined-model", "Reply with ok."], {
+    cwd: fixture, env, timeout: 60_000, maxBuffer: 10 * 1024 * 1024,
+  })
+  assert.ok(requests.length > 0, `OpenCode must send a request to the mock provider\n${logs}`)
+  for (const body of requests) {
+    assert.equal(JSON.parse(body).model, "predefined-model")
+    assert.doesNotMatch(body, /customModelName|SHOULD NOT APPEAR/, "The template must not be sent to the provider")
+  }
 })
