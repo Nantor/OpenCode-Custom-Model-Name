@@ -1,4 +1,5 @@
-import { Liquid } from "liquidjs"
+// The browser engine supports synchronous string rendering without Node imports.
+import { Liquid } from "liquidjs/dist/liquid.browser.mjs"
 
 type Metadata = Readonly<Record<string, unknown>>
 

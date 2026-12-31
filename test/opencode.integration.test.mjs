@@ -14,7 +14,6 @@ const fixture = fileURLToPath(new URL("./fixtures/opencode/", import.meta.url))
 
 test("real OpenCode formats the predefined model to the predicted name", { timeout: 120_000 }, async (t) => {
   const state = await mkdtemp(join(tmpdir(), 'opencode-custom-model-name-'))
-  t.after(() => rm(state, { recursive: true, force: true }))
 
   // Do not inherit OpenCode config injection, server URLs, credentials, or XDG paths.
   const env = {
@@ -39,12 +38,17 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
   server.on("error", (error) => { launchError = error })
   server.stdout.on("data", (data) => { logs += data })
   server.stderr.on("data", (data) => { logs += data })
+  // Stop the server before removing the directory it writes to.
   t.after(async () => {
-    if (server.exitCode !== null || launchError) return
-    const stopped = new Promise((resolve) => server.once("exit", resolve))
-    server.kill("SIGTERM")
-    const timer = setTimeout(() => server.kill("SIGKILL"), 5000)
-    try { await stopped } finally { clearTimeout(timer) }
+    try {
+      if (server.exitCode !== null || launchError) return
+      const stopped = new Promise((resolve) => server.once("exit", resolve))
+      server.kill("SIGTERM")
+      const timer = setTimeout(() => server.kill("SIGKILL"), 5000)
+      try { await stopped } finally { clearTimeout(timer) }
+    } finally {
+      await rm(state, { recursive: true, force: true })
+    }
   })
 
   const deadline = Date.now() + 30_000
@@ -80,6 +84,8 @@ test("real OpenCode formats the predefined model to the predicted name", { timeo
   const expected = "Predefined Model (name-test/predefined-model) [test-family] 128K context / 1.05M output 2.46 input [tools]"
   assert.equal(custom?.state?.status, "active", "The real OpenCode plugin must be active")
   assert.equal(model.name, expected, `Plugin: ${JSON.stringify(custom)}\nServer: ${logs}`)
+  assert.equal(model.settings.customModelName, undefined, "The template must not stay in settings sent to the provider")
+  assert.equal(model.settings.baseURL, "http://127.0.0.1:1/v1")
   assert.equal(model.limit.context, 128_000)
   assert.equal(model.cost[0].input, 2.456, "Formatting must not change pricing metadata")
   t.diagnostic(`OpenCode returned: ${model.name}`)

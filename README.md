@@ -22,11 +22,11 @@ The output is `dist/opencode-custom-model-name.js`. Load it in your project's `o
 }
 ```
 
-The path above assumes `opencode.json(c)` is in this plugin project's root. In another project, point it to this plugin's directory. OpenCode 2.0.22 requires configured local plugin paths to be directories and uses the root `index.ts` loader, which re-exports the single compiled JavaScript file. npm package consumers use the package export.
+The path above assumes `opencode.json(c)` is in this plugin project's root. In another project, point it to this plugin's directory. OpenCode (as of 2.7.0) requires configured local plugin paths to be directories and uses the root `index.ts` loader, which re-exports the single compiled JavaScript file. npm package consumers use the package export.
 
 Alternatively, copy just that JavaScript file into a project's `.opencode/plugins/` directory for automatic discovery. Use only one loading method to avoid registering the plugin twice.
 
-Run `npm run check` for type checking, tests, and a fresh build. The plugin is type-checked against `@opencode/plugin` 2.2.5.
+Run `npm run check` for type checking, tests, and a fresh build. The plugin is type-checked against the `@opencode/plugin` version pinned in `package.json`.
 
 ### Real OpenCode integration test
 
@@ -62,6 +62,8 @@ Set `customModelName` on a provider's `settings` to customize that provider's di
   }
 }
 ```
+
+OpenCode forwards unknown provider settings to the provider API. The plugin therefore removes `customModelName` from the provider's settings after reading it, so the template is not sent with requests.
 
 To apply a default to every provider, set `customModelName` in the plugin options. The name template is resolved in this order: the provider's own `customModelName`, then the plugin option, then the model's original name (no change).
 
@@ -118,7 +120,7 @@ Use `and`, `or`, comparisons, nested conditions, and `elsif`/`else` as needed:
 
 Liquid evaluates mixed `and`/`or` expressions from right to left; use nested conditions for unambiguous grouping. Whitespace is preserved unless you use Liquid's whitespace-control delimiters (`{{-`, `-}}`, `{%-`, `-%}`).
 
-Templates are parsed once per provider per registry rebuild, then rendered synchronously against current model metadata. Provider refreshes automatically reapply the transform; no polling, file editing, or cached model names are needed. The plugin re-registers its transform once after the first model update to run after OpenCode 2.0.22's late-registered configuration transforms.
+Templates are parsed once per provider per registry rebuild, then rendered synchronously against current model metadata. Provider refreshes automatically reapply the transform; no polling, file editing, or cached model names are needed. The plugin re-registers its transforms once after the first model update to run after OpenCode's late-registered configuration transforms (still the case in 2.7.0).
 
 #### Errors and limits
 

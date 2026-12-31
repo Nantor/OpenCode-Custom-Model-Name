@@ -5,10 +5,25 @@ export default define({
   id: "opencode-custom-model-name",
   async setup(ctx) {
     const defaultTemplate: unknown = ctx.options?.customModelName
+    // OpenCode forwards unknown provider settings to the provider API, so the template
+    // is captured here and removed before any request is built.
+    const captured = new Map<string, unknown>()
+    const capture: Parameters<typeof ctx.provider.transform>[0] = (editor) => {
+      captured.clear()
+      for (const { provider } of editor.list()) {
+        const template: unknown = provider.settings?.customModelName
+        if (template === undefined) continue
+        captured.set(provider.id, template)
+        editor.update(provider.id, (draft) => {
+          delete draft.settings?.customModelName
+        })
+      }
+    }
     const transform: Parameters<typeof ctx.model.transform>[0] = (editor) => {
       // Read current provider inputs on each replay, rather than caching startup state.
       for (const { provider } of editor.provider.list()) {
-        const providerTemplate: unknown = provider.settings?.customModelName
+        // The setting is still present while the capture transform runs ahead of configuration.
+        const providerTemplate: unknown = provider.settings?.customModelName ?? captured.get(provider.id)
         const template = typeof providerTemplate === "string" ? providerTemplate : defaultTemplate
         if (typeof template !== "string") continue
         let render: ReturnType<typeof compileTemplate>
@@ -34,13 +49,16 @@ export default define({
         }
       }
     }
+    let captureRegistration = await ctx.provider.transform(capture)
     let registration = await ctx.model.transform(transform)
-    // V2.0.22 registers its configuration transforms after local plugins.
-    // Move our transform behind them once the first model snapshot is committed.
+    // OpenCode (verified up to 2.7.0) registers its configuration transforms after local plugins.
+    // Move our transforms behind them once the first model snapshot is committed.
     const controller = new AbortController()
     const settled = (async () => {
-      for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
+      for await (const event of ctx.event.subscribe({ types: ["model.updated"], signal: controller.signal })) {
         if (event.type !== "model.updated") continue
+        await captureRegistration.dispose()
+        captureRegistration = await ctx.provider.transform(capture)
         await registration.dispose()
         registration = await ctx.model.transform(transform)
         break
@@ -52,6 +70,7 @@ export default define({
       controller.abort()
       await settled
       await registration.dispose()
+      await captureRegistration.dispose()
     }
   },
 })

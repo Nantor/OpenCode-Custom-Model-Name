@@ -12,6 +12,7 @@
   "exports": { ".": "./dist/opencode-custom-model-name.js" },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
     "deploy:local": "npm run build && cp dist/*.js ~/.config/opencode/plugins/opencode-custom-model-name/index.js && opencode service restart",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",

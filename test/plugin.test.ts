@@ -4,17 +4,28 @@ import type { Plugin } from "@opencode/plugin"
 import plugin from "../src/index.js"
 
 type Editor = Parameters<Parameters<Plugin.Context["model"]["transform"]>[0]>[0]
+type ProviderEditor = Parameters<Parameters<Plugin.Context["provider"]["transform"]>[0]>[0]
+type Provider = { id: string; settings: Record<string, unknown> }
 
 function harness(settings: unknown, options?: Record<string, unknown>) {
-  const provider = { id: "litellm", settings: settings as Record<string, unknown> }
+  const provider: Provider = { id: "litellm", settings: settings as Record<string, unknown> }
   const source = [
     { providerID: "litellm", id: "effective-id", name: "Original", limit: { context: 128_000 } },
     { providerID: "other", id: "other-id", name: "Untouched" },
   ]
   let models = structuredClone(source)
+  let effective = structuredClone(provider)
+  let capture: ((editor: ProviderEditor) => void) | undefined
   let transform: ((editor: Editor) => void) | undefined
+  const providerEditor = {
+    list: () => [{ provider: effective }],
+    update: (id: string, update: (provider: Provider) => void) => {
+      assert.equal(id, effective.id)
+      update(effective)
+    },
+  } as unknown as ProviderEditor
   const editor = {
-    provider: { list: () => [{ provider }] },
+    provider: { list: () => [{ provider: effective }] },
     list: (id: string) => models.filter((model) => model.providerID === id),
     update: (providerID: string, modelID: string, update: (model: typeof models[number]) => void) => {
       const model = models.find((model) => model.providerID === providerID && model.id === modelID)
@@ -25,6 +36,12 @@ function harness(settings: unknown, options?: Record<string, unknown>) {
   const ctx = {
     options,
     event: { subscribe: async function* () {} },
+    provider: {
+      transform: async (callback: (editor: ProviderEditor) => void) => {
+        capture = callback
+        return { dispose: async () => {} }
+      },
+    },
     model: {
       transform: async (callback: (editor: Editor) => void) => {
         transform = callback
@@ -36,9 +53,16 @@ function harness(settings: unknown, options?: Record<string, unknown>) {
     ctx,
     provider,
     source,
-    replay() {
+    /** Provider settings as OpenCode would use them for requests after the last replay. */
+    effective: () => effective,
+    /** Rebuild from source; `configured: false` models the startup replay that precedes configuration. */
+    replay({ configured = true } = {}) {
+      assert.ok(capture)
       assert.ok(transform)
       models = structuredClone(source)
+      effective = structuredClone(provider)
+      if (configured) capture(providerEditor)
+      else capture({ ...providerEditor, list: () => [] } as unknown as ProviderEditor)
       transform(editor)
       return models
     },
@@ -53,6 +77,25 @@ test("V2 plugin changes only the configured provider's display names", async () 
   assert.equal(models[0]!.name, "Original (litellm/effective-id) 128K")
   assert.deepEqual({ ...models[0], name: "Original" }, h.source[0])
   assert.deepEqual(models[1], h.source[1])
+})
+
+test("provider templates are removed from the settings sent to the provider", async () => {
+  const h = harness({ baseURL: "http://localhost:4000/v1", customModelName: "{{ name }}!" })
+  await plugin.setup(h.ctx)
+  assert.equal(h.replay()[0]!.name, "Original!")
+  assert.deepEqual(h.effective().settings, { baseURL: "http://localhost:4000/v1" })
+  assert.equal(h.replay()[0]!.name, "Original!")
+
+  const invalid = harness({ customModelName: 123 }, { customModelName: "{{ name }}#" })
+  await plugin.setup(invalid.ctx)
+  assert.equal(invalid.replay()[0]!.name, "Original#")
+  assert.deepEqual(invalid.effective().settings, {})
+})
+
+test("templates still apply while the capture transform runs ahead of configuration", async () => {
+  const h = harness({ customModelName: "{{ name }}!" })
+  await plugin.setup(h.ctx)
+  assert.equal(h.replay({ configured: false })[0]!.name, "Original!")
 })
 
 test("missing or invalid name templates preserve names", async () => {
