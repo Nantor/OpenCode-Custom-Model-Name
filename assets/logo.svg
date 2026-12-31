@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="OpenCode Custom Model Name logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f2937"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="tag" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- name tag -->
+  <path d="M30 42h56l16 22-16 22H30a8 8 0 0 1-8-8V50a8 8 0 0 1 8-8z" fill="none" stroke="url(#tag)" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="88" cy="64" r="5" fill="#a78bfa"/>
+  <text x="52" y="71" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="21" font-weight="700" fill="#e5e7eb">{{}}</text>
+</svg>

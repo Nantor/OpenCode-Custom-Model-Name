@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { compileTemplate } from "../src/template.js"
 
@@ -93,10 +92,14 @@ test("reusing a compiled template does not retain earlier values or assignments"
   assert.equal(model.name, "Gpt 4o")
 })
 
-test("the README pricing/context example produces its documented names", () => {
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8")
-  const example = readme.split("#### Example")[1]!.match(/```json\n([\s\S]*?)\n```/)![1]!
-  const render = compileTemplate(JSON.parse(example).customModelName)
+test("a pricing/context template omits empty groups and separators", () => {
+  const render = compileTemplate(
+    "{{ name }}{% if cost[0].input or cost[0].output or limit.input or limit.output %} {% endif %}" +
+    "{% if cost[0].input or cost[0].output %}({% if cost[0].input %}{{ cost[0].input | price }}↓{% endif %}" +
+    "{% if cost[0].input and cost[0].output %} {% endif %}{% if cost[0].output %}{{ cost[0].output | price }}↑{% endif %}💲){% endif %}" +
+    "{% if limit.input or limit.output %}[{% if limit.input %}{{ limit.input | compact }}↓{% endif %}" +
+    "{% if limit.input and limit.output %} {% endif %}{% if limit.output %}{{ limit.output | compact }}↑{% endif %}📚]{% endif %}",
+  )
   assert.equal(render({ name: "Gpt 6.1 Sol", cost: [{ input: 2.4, output: 12 }], limit: { input: 922_000, output: 128_000 } }),
     "Gpt 6.1 Sol (2.4↓ 12↑💲)[922K↓ 128K↑📚]")
   assert.equal(render({ name: "Deepseek V4 Flash Local", limit: { input: 220_000, output: 16_000 } }),

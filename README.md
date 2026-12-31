@@ -1,57 +1,72 @@
+<div align="center">
+
+<img src="assets/logo.svg" alt="OpenCode Custom Model Name logo" width="120" height="120">
+
 # OpenCode Custom Model Name
 
-A TypeScript plugin for **OpenCode V2** with **LiquidJS** templates, built into one self-contained JavaScript file with no runtime npm dependencies to install. It changes display names only; model IDs, routing, and other metadata remain unchanged.
+**Rename models in [OpenCode V2](https://opencode.ai) with [Liquid](https://liquidjs.com) templates. Show prices, context limits, and capabilities right in the model picker.**
 
-## Build and install
+[![Release](https://img.shields.io/github/v/release/Nantor/OpenCode-Custom-Model-Name?logo=github&sort=semver)](https://github.com/Nantor/OpenCode-Custom-Model-Name/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Nantor/OpenCode-Custom-Model-Name/release.yml?branch=master&label=build&logo=githubactions&logoColor=white)](https://github.com/Nantor/OpenCode-Custom-Model-Name/actions/workflows/release.yml)
+[![OpenCode](https://img.shields.io/badge/OpenCode-V2-1f2937)](https://opencode.ai)
+[![Node.js](https://img.shields.io/badge/node-%E2%89%A526-5fa04e?logo=nodedotjs&logoColor=white)](.nvmrc)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](tsconfig.json)
+[![License: MIT](https://img.shields.io/github/license/Nantor/OpenCode-Custom-Model-Name)](LICENSE)
 
-Requires Node.js 24 or later and npm. Node.js 24 is the current latest LTS;
-`.nvmrc` selects the latest available 24.x release for local development and CI.
-If you use nvm, run `nvm install` and `nvm use` first. From this project directory:
+</div>
 
-```sh
-npm ci
-npm run build
+```text
+Gpt 6.1 Sol (2.4↓ 12↑💲)[922K↓ 128K↑📚]
+Deepseek V4 Flash Local [220K↓ 16K↑📚]
 ```
 
-The output is `dist/opencode-custom-model-name.js`. Load it in your project's `opencode.json(c)`:
+## Features
+
+- 🏷️ **Template-based names**: build display names from any model metadata (`name`, `id`, `family`, `limit`, `cost`, `capabilities`, …).
+- 🎯 **Per provider or global**: set a template for each provider, a default for all of them, or opt individual providers out.
+- 🔒 **Display only**: model IDs, routing, and other metadata stay unchanged, and the template is never sent to the provider.
+- 🔄 **Always current**: names update automatically when providers refresh their models.
+- 📦 **Zero runtime dependencies**: ships as one self-contained JavaScript file.
+
+## Installation
+
+Download the latest build into your project's `.opencode/plugins/` directory, where OpenCode discovers it automatically:
+
+```sh
+mkdir -p .opencode/plugins
+curl -fsSL -o .opencode/plugins/opencode-custom-model-name.js \
+  https://github.com/Nantor/OpenCode-Custom-Model-Name/releases/latest/download/opencode-custom-model-name.js
+```
+
+<details>
+<summary>Build from source instead</summary>
+
+Requires Node.js 26 or later (`mise install` or `nvm install && nvm use` picks the right version).
+
+```sh
+git clone https://github.com/Nantor/OpenCode-Custom-Model-Name.git
+cd OpenCode-Custom-Model-Name
+npm ci
+npm run build   # → dist/opencode-custom-model-name.js
+```
+
+Either copy the built file into `.opencode/plugins/`, or reference the cloned directory in `opencode.json(c)`:
+
+```json
+{ "plugins": ["/path/to/OpenCode-Custom-Model-Name"] }
+```
+
+Use only one loading method, or the plugin is registered twice.
+
+</details>
+
+## Usage
+
+Add a `customModelName` template to a provider's `settings`:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./"]
-}
-```
-
-The path above assumes `opencode.json(c)` is in this plugin project's root. In another project, point it to this plugin's directory. OpenCode (as of 2.7.0) requires configured local plugin paths to be directories and uses the root `index.ts` loader, which re-exports the single compiled JavaScript file. npm package consumers use the package export.
-
-Alternatively, copy just that JavaScript file into a project's `.opencode/plugins/` directory for automatic discovery. Use only one loading method to avoid registering the plugin twice.
-
-Run `npm run check` for type checking, tests, and a fresh build. The plugin is type-checked against the `@opencode/plugin` version pinned in `package.json`.
-
-### Real OpenCode integration test
-
-With OpenCode V2 installed and `opencode` on your `PATH`, run:
-
-```sh
-npm run test:integration
-```
-
-This builds the plugin, starts a private `opencode serve` process on a random localhost port, and uses `opencode api --server ... get /api/model` against `test/fixtures/opencode/opencode.json`. It waits for plugin startup and asserts that OpenCode returns this exact display name:
-
-```text
-Predefined Model (name-test/predefined-model) [test-family] 128K context / 1.05M output 2.46 input [tools]
-```
-
-It then sends one generation request to a local mock provider and asserts that the template is not part of the request body. The test uses a dummy credential and contacts no real provider. It isolates OpenCode's configuration, database, and state under a throwaway directory in the system temp folder and cleans up its temporary run directory afterward. It does not use or restart your shared service. Integration tests run separately from `npm run check`, so normal checks do not require OpenCode to be installed.
-
-## Model names
-
-Without a string `customModelName`, the default name is used. Setting one is all it takes to enable renaming. An empty string produces an empty display name.
-
-Set `customModelName` on a provider's `settings` to customize that provider's display names:
-
-```json
-{
   "providers": {
     "litellm": {
       "settings": {
@@ -63,33 +78,30 @@ Set `customModelName` on a provider's `settings` to customize that provider's di
 }
 ```
 
-OpenCode forwards unknown provider settings to the provider API. The plugin therefore removes `customModelName` from the provider's settings after reading it, so the template is not sent with requests.
-
-To apply a default to every provider, set `customModelName` in the plugin options. The name template is resolved in this order: the provider's own `customModelName`, then the plugin option, then the model's original name (no change). To keep one provider's original names despite a plugin default, set its `customModelName` to `false`.
+To apply a default to **every** provider, pass it as a plugin option (this requires loading the plugin via `plugins`):
 
 ```json
 {
   "plugins": [
-    { "package": "./", "options": { "customModelName": "{{ name }} ({{ provider }})" } }
+    { "package": "/path/to/OpenCode-Custom-Model-Name", "options": { "customModelName": "{{ name }} ({{ provider }})" } }
   ]
 }
 ```
 
-### Liquid templates
+The template is chosen in this order: the provider's `customModelName`, then the plugin option, then the original name. Set a provider's `customModelName` to `false` to keep its original names despite a default.
 
-Templates use [LiquidJS](https://liquidjs.com/tutorials/intro-to-liquid.html): `{{ expression }}` inserts a value, and `{% tag %}` controls conditional text, loops, and assignments.
+### Template variables
 
-- `{{ name }}`: original model name, including changes from earlier transforms
-- `{{ id }}`: effective model ID returned by the provider
-- `{{ provider }}`: OpenCode provider ID (alias for `providerID`)
-- Any native V2 `Model.Info` field, using nested paths such as `family`, `capabilities.tools`, `limit.context`, and `settings.reasoningSummary`.
-- Array indexing uses brackets: `{{ cost[0].input }}`, `{{ cost[0].cache.read }}`, or `{{ capabilities.input[0] }}`.
+| Variable | Description |
+| --- | --- |
+| `name` | Original model name |
+| `id` | Model ID returned by the provider |
+| `provider` | OpenCode provider ID (alias for `providerID`) |
+| *any `Model.Info` field* | e.g. `family`, `limit.context`, `capabilities.tools`, `cost[0].input` |
 
-Missing fields and `null` render as empty strings. Legacy fields such as `reasoning`, `modalities`, and `options` are not synthesized. Output is plain text, without HTML escaping. Inserted metadata is never evaluated as a template or JavaScript.
+Missing fields and `null` render as empty strings. Conditions use **JavaScript truthiness** (`0`, `""`, `null`, and `false` are falsy).
 
-#### Formatting filters
-
-Metadata stays in its native form for comparisons and loops. Formatting is explicit:
+### Filters
 
 | Filter | Example | Output |
 | --- | --- | --- |
@@ -97,38 +109,20 @@ Metadata stays in its native form for comparisons and loops. Formatting is expli
 | `price` | `{{ cost[0].input \| price }}` | `2.46` |
 | `json` | `{{ capabilities.input \| json }}` | `["text","image"]` |
 | `join` | `{{ capabilities.input \| join: '/' }}` | `text/image` |
-| `default` | `{{ family \| default: 'unknown' }}` | `unknown` when missing or falsy |
+| `default` | `{{ family \| default: 'unknown' }}` | `unknown` |
 
-`compact` uses three significant digits (`128K`, `1.05M`). `price` rounds to two decimal places without trailing zeros (`2.46`, `10`); zero renders as `0`. Both return empty strings for missing or null values. Use `json` explicitly for JSON serialization of arrays and objects; their unfiltered output follows Liquid's native behavior. Other built-in LiquidJS filters are available as well.
+All other built-in [LiquidJS filters](https://liquidjs.com/filters/overview.html) are available too.
 
-#### Conditions
-
-```json
-{
-  "customModelName": "{{ name }}{% if family %} ({{ family }}){% endif %}{% if limit.context %} - {{ limit.context | compact }} context{% endif %}{% if capabilities.tools %} [tools]{% endif %}"
-}
-```
-
-This might produce `Gpt 4o (gpt-4o) - 128K context [tools]`. Conditions use **JavaScript truthiness**: missing fields, `null`, `false`, `0`, and empty strings are falsy; arrays and objects, including empty ones, are truthy. This differs from default Liquid truthiness.
-
-Use `and`, `or`, comparisons, nested conditions, and `elsif`/`else` as needed:
+### Example
 
 ```liquid
-{% if capabilities.tools and limit.context >= 128000 %} [agent-ready]{% endif %}
-{% if cost[0].input == 0 %} [free input]{% endif %}
+{{ name }}{% if family %} ({{ family }}){% endif %}{% if limit.context %} · {{ limit.context | compact }}{% endif %}{% if capabilities.tools %} [tools]{% endif %}
 ```
 
-Liquid evaluates mixed `and`/`or` expressions from right to left; use nested conditions for unambiguous grouping. Whitespace is preserved unless you use Liquid's whitespace-control delimiters (`{{-`, `-}}`, `{%-`, `-%}`).
+→ `Gpt 4o (gpt-4o) · 128K [tools]`
 
-Each distinct template is parsed once per registry rebuild, then rendered synchronously against current model metadata. Provider refreshes automatically reapply the transform; no polling, file editing, or cached model names are needed. The plugin re-registers its transforms once after the first model update to run after OpenCode's late-registered configuration transforms (still the case in 2.7.0).
-
-#### Errors and limits
-
-Malformed templates, unknown filters, and unavailable tags produce a warning and leave that provider's model names unchanged. Rendering errors leave the affected model's name unchanged and warn at most once per provider per rebuild.
-
-The `include`, `render`, and `layout` tags are disabled, and template lookup is in-memory only; templates cannot load files. Only own metadata properties are exposed. Parsing is limited to 16,384 characters; each model render has cooperative limits of 50 ms, 10,000 template steps, and 1,000,000 memory-accounting units. These are safeguards, not a sandbox or hard CPU/heap limits. No custom JavaScript extensions or async filters are exposed.
-
-#### Example
+<details>
+<summary>Template for the names shown at the top</summary>
 
 ```json
 {
@@ -136,22 +130,26 @@ The `include`, `render`, and `layout` tags are disabled, and template lookup is 
 }
 ```
 
-creates names with the cost and context information needed:
+</details>
 
-```text
-Gpt 6.1 Sol (2.4↓ 12↑💲)[922K↓ 128K↑📚]
-Deepseek V4 Flash Local [220K↓ 16K↑📚]
+### Errors and safety
+
+- An invalid template logs a warning and leaves that provider's names unchanged; a render error affects only the model concerned.
+- The `include`, `render`, and `layout` tags are disabled, so templates cannot read files. Inserted metadata is never evaluated.
+- Templates are limited to 16,384 characters and each render to 50 ms and 10,000 steps. These are safeguards, not a sandbox.
+
+## Development
+
+```sh
+npm ci
+npm run check              # typecheck, unit tests, build
+npm run test:integration   # end-to-end against a real `opencode` on your PATH
 ```
 
-## Releases
+The integration test runs an isolated `opencode serve` with a mock provider and touches neither your configuration nor real providers.
 
-Pushes to `master` automatically release the version in `package.json` when its
-`v<version>` Git tag does not already exist. The workflow runs `npm run check`
-before creating the tag and GitHub release, with the built
-`opencode-custom-model-name.js` attached. Existing tags or an unset version skip
-the release. To publish a new release, update the package version (for example,
-with `npm version patch --no-git-tag-version`) and push the change to `master`.
+**Releases** are automatic: bump the version in `package.json` (e.g. `npm version patch --no-git-tag-version`) and push to `master`. CI tests the build, tags `v<version>`, and attaches the bundle to a GitHub release.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)
